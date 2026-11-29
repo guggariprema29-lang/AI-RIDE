@@ -308,8 +308,10 @@ export default function landingView(container) {
   const layer = new LiveRidesLayer(map);
   const countNode = container.querySelector('[data-live-count]');
   let timer = null;
+  let destroyed = false;
 
   function showSample() {
+    if (destroyed) return;
     layer.render(SAMPLE_RIDES);
     layer.fit();
     countNode.textContent = 'Sample view';
@@ -317,8 +319,10 @@ export default function landingView(container) {
   }
 
   async function refresh() {
+    if (destroyed) return;
     try {
       const { rides, count } = await api.liveRides();
+      if (destroyed) return;
       if (!count) { showSample(); return; }
       layer.render(rides);
       layer.fit();
@@ -334,6 +338,7 @@ export default function landingView(container) {
 
   return {
     destroy() {
+      destroyed = true;
       clearInterval(timer);
       observer.disconnect();
       heroWatcher.disconnect();

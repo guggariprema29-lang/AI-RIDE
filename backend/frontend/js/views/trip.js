@@ -262,7 +262,7 @@ export default function tripView(container, query) {
             <div class="trip-actions">
               <button class="btn" type="button" data-locate>${icon('crosshair', 16)} Share live GPS</button>
               <button class="btn btn-primary btn-lg" type="submit">
-                ${icon('navigation', 18)} Start ride
+                ${icon('navigation', 18)} Start Trip (On Trip)
               </button>
             </div>
           </form>
@@ -270,22 +270,25 @@ export default function tripView(container, query) {
       }
       if (status === 'ongoing') {
         return `
-          <p class="small" style="margin:0 0 var(--space-3)">Trip running. End it once you drop them at ${escapeHtml(booking.dropoff)}.</p>
+          <p class="small" style="margin:0 0 var(--space-3)">Trip running. Confirm drop-off once you reach ${escapeHtml(booking.dropoff)}.</p>
           <div class="trip-actions">
             <button class="btn" data-locate>${icon('crosshair', 16)} Update my position</button>
-            <button class="btn btn-primary" data-complete>${icon('check', 16)} End ride</button>
+            <button class="btn btn-primary" data-complete>${icon('check', 16)} Confirm Drop-Off (Dropped)</button>
           </div>
         `;
       }
       if (status === 'completed') {
         return `
-          <div class="trip-done">
+          <div class="trip-done" style="margin-bottom:var(--space-3)">
             ${icon('clock', 20)}
             <div>
               <strong>Waiting for payment</strong>
               <p class="xsmall muted" style="margin:0">${escapeHtml(booking.passenger_name)} owes ${rupees(booking.fare)} for the shared distance.</p>
             </div>
           </div>
+          <button class="btn btn-primary btn-block" data-confirm-cash-pay>
+            ${icon('check', 16)} Confirm Cash / UPI Payment Received (Mark Paid)
+          </button>
         `;
       }
       return ratingForm('rider');
@@ -335,6 +338,9 @@ export default function tripView(container, query) {
           </div>
           <button class="btn btn-primary btn-lg" data-pay>${icon('wallet', 18)} Pay from wallet</button>
         </div>
+        <button class="btn btn-outline btn-block" data-topup-and-pay style="margin-top:var(--space-2)">
+          ${icon('plus', 16)} Instant Top-Up (${rupees(booking.fare)}) & Pay Now
+        </button>
         <div class="xsmall muted" style="margin:var(--space-3) 0 0; display:flex; flex-direction:column; gap:4px">
           <div style="display:flex; justify-content:space-between">
             <span>Rider fuel recovery (95%):</span>
@@ -444,8 +450,36 @@ export default function tripView(container, query) {
       const button = event.currentTarget;
       setBusy(button, true, 'Paying…');
       try {
-        await api.payBooking(booking.id);
+        await api.payBooking(booking.id, 'wallet');
         toast('Paid — thanks for sharing the road', 'success');
+        await refresh();
+      } catch (error) {
+        toast(error.message, 'error');
+        setBusy(button, false);
+      }
+    });
+
+    bodyNode.querySelector('[data-topup-and-pay]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      setBusy(button, true, 'Processing…');
+      try {
+        const fareAmount = Math.max(1, Math.ceil(Number(booking.fare || 0)));
+        await api.deposit(user.id, fareAmount);
+        await api.payBooking(booking.id, 'wallet');
+        toast('Wallet topped up & Paid — trip settled!', 'success');
+        await refresh();
+      } catch (error) {
+        toast(error.message, 'error');
+        setBusy(button, false);
+      }
+    });
+
+    bodyNode.querySelector('[data-confirm-cash-pay]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      setBusy(button, true, 'Confirming…');
+      try {
+        await api.payBooking(booking.id, 'cash');
+        toast('Payment confirmed — trip marked Paid!', 'success');
         await refresh();
       } catch (error) {
         toast(error.message, 'error');

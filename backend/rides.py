@@ -96,6 +96,7 @@ BOOKING_MIGRATIONS = [
     "ALTER TABLE rides ADD COLUMN IF NOT EXISTS booked_seats INTEGER DEFAULT 0;",
     "UPDATE rides SET booked_seats = COALESCE((SELECT SUM(seats) FROM bookings WHERE ride_id = rides.id AND status NOT IN ('cancelled', 'rejected')), 0);",
     "UPDATE rides SET seats_available = GREATEST(0, seats_total - booked_seats);",
+    "UPDATE bookings SET status = 'cancelled', updated_at = NOW() FROM rides WHERE bookings.ride_id = rides.id AND bookings.status = 'pending' AND rides.status IN ('cancelled', 'completed');",
 ]
 
 
@@ -284,6 +285,33 @@ def update_ride_status(ride_id: int, status: str) -> Optional[dict]:
                 (status, ride_id),
             )
             row = cursor.fetchone()
+            if row:
+                if status == "cancelled":
+                    cursor.execute(
+                        """
+                        UPDATE bookings
+                        SET status = 'cancelled', updated_at = NOW()
+                        WHERE ride_id = %s AND status IN ('pending', 'accepted');
+                        """,
+                        (ride_id,),
+                    )
+                elif status == "completed":
+                    cursor.execute(
+                        """
+                        UPDATE bookings
+                        SET status = 'completed', ended_at = COALESCE(ended_at, NOW()), updated_at = NOW()
+                        WHERE ride_id = %s AND status = 'ongoing';
+                        """,
+                        (ride_id,),
+                    )
+                    cursor.execute(
+                        """
+                        UPDATE bookings
+                        SET status = 'cancelled', updated_at = NOW()
+                        WHERE ride_id = %s AND status = 'pending';
+                        """,
+                        (ride_id,),
+                    )
         conn.commit()
     finally:
         conn.close()
@@ -543,44 +571,55 @@ def complete_booking(booking_id: int) -> tuple[Optional[dict], str]:
     return updated, ""
 
 
-def pay_booking(booking_id: int) -> tuple[Optional[dict], str]:
-    """Passenger settles the cost share; the money moves to the rider."""
+def pay_booking(booking_id: int, payment_method: str = "wallet") -> tuple[Optional[dict], str]:
+    """Passenger settles the cost share via wallet, or rider confirms direct cash/UPI payment."""
     booking = get_booking(booking_id)
     if not booking:
         return None, "Booking not found."
     if booking["status"] != "completed":
-        return None, "Payment opens once the trip is completed."
+        return None, "Payment opens once the trip is completed (dropped off)."
 
     amount = float(booking["fare"] or 0)
     platform_fee = float(booking.get("platform_fee") or round(amount * 0.05, 2))
     rider_payout = round(amount - platform_fee, 2)
+    method = (payment_method or "wallet").lower()
 
     conn = get_connection()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-            cursor.execute(
-                "SELECT wallet_balance FROM users WHERE id = %s FOR UPDATE;",
-                (booking["passenger_id"],),
-            )
-            wallet = cursor.fetchone()
-            if not wallet or float(wallet["wallet_balance"] or 0) < amount:
-                conn.rollback()
-                return None, "Not enough balance in your wallet. Add money and try again."
+            if method == "cash":
+                # Rider confirmed cash/UPI received directly
+                cursor.execute(
+                    """
+                    UPDATE users SET completed_deliveries = completed_deliveries + 1
+                    WHERE id = (SELECT rider_id FROM rides WHERE id = %s);
+                    """,
+                    (booking["ride_id"],),
+                )
+            else:
+                cursor.execute(
+                    "SELECT wallet_balance FROM users WHERE id = %s FOR UPDATE;",
+                    (booking["passenger_id"],),
+                )
+                wallet = cursor.fetchone()
+                if not wallet or float(wallet["wallet_balance"] or 0) < amount:
+                    conn.rollback()
+                    return None, "Not enough balance in your wallet. Add money and try again."
 
-            # 1. Deduct full fare from passenger's wallet
-            cursor.execute(
-                "UPDATE users SET wallet_balance = wallet_balance - %s WHERE id = %s;",
-                (amount, booking["passenger_id"]),
-            )
-            # 2. Credit rider_payout (95%) to rider's wallet
-            cursor.execute(
-                """
-                UPDATE users SET wallet_balance = wallet_balance + %s,
-                                 completed_deliveries = completed_deliveries + 1
-                WHERE id = (SELECT rider_id FROM rides WHERE id = %s);
-                """,
-                (rider_payout, booking["ride_id"]),
-            )
+                # 1. Deduct full fare from passenger's wallet
+                cursor.execute(
+                    "UPDATE users SET wallet_balance = wallet_balance - %s WHERE id = %s;",
+                    (amount, booking["passenger_id"]),
+                )
+                # 2. Credit rider_payout (95%) to rider's wallet
+                cursor.execute(
+                    """
+                    UPDATE users SET wallet_balance = wallet_balance + %s,
+                                     completed_deliveries = completed_deliveries + 1
+                    WHERE id = (SELECT rider_id FROM rides WHERE id = %s);
+                    """,
+                    (rider_payout, booking["ride_id"]),
+                )
             # 3. Mark booking paid and record fee
             cursor.execute(
                 "UPDATE bookings SET status = 'paid', paid_at = NOW(), platform_fee = %s, rider_payout = %s, updated_at = NOW() WHERE id = %s;",

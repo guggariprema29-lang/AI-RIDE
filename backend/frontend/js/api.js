@@ -152,7 +152,8 @@ export const api = {
     request(`/bookings/${id}/cancel`, { method: 'POST', body: { user_id: userId, reason, cancelled_by: cancelledBy } }),
   startBooking: (id, otp) => request(`/bookings/${id}/start`, { method: 'POST', body: { otp } }),
   completeBooking: (id) => request(`/bookings/${id}/complete`, { method: 'POST', body: {} }),
-  payBooking: (id) => request(`/bookings/${id}/pay`, { method: 'POST', body: {} }),
+  payBooking: (id, paymentMethod = 'wallet') =>
+    request(`/bookings/${id}/pay`, { method: 'POST', body: { payment_method: paymentMethod } }),
   rateBooking: (id, payload) => request(`/bookings/${id}/rate`, { method: 'POST', body: payload }),
   reviews: (userId) => request(`/users/${userId}/reviews`),
 

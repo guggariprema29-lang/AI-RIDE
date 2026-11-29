@@ -454,6 +454,24 @@ export default function riderView(container) {
               ${icon('x', 14)} Reject
             </button>
           </div>
+        ` : booking.status === 'accepted' ? `
+          <div class="row-tight" style="margin-top:var(--space-3);gap:var(--space-2)">
+            <button type="button" class="btn btn-sm btn-primary" data-open-trip="${booking.id}" style="flex:1">
+              ${icon('navigation', 14)} Enter Start Code (On Trip)
+            </button>
+          </div>
+        ` : booking.status === 'ongoing' ? `
+          <div class="row-tight" style="margin-top:var(--space-3);gap:var(--space-2)">
+            <button type="button" class="btn btn-sm btn-primary" data-complete-booking="${booking.id}" style="flex:1">
+              ${icon('check', 14)} Confirm Drop-Off (Dropped)
+            </button>
+          </div>
+        ` : booking.status === 'completed' ? `
+          <div class="row-tight" style="margin-top:var(--space-3);gap:var(--space-2)">
+            <button type="button" class="btn btn-sm btn-primary" data-cash-pay-booking="${booking.id}" style="flex:1">
+              ${icon('wallet', 14)} Confirm Cash/UPI Paid
+            </button>
+          </div>
         ` : (nudge ? `<span class="trip-nudge">${icon('arrowRight', 14)} ${nudge}</span>` : '')}
       </article>
     `;
@@ -472,9 +490,11 @@ export default function riderView(container) {
         ? activeRides.map(rideCard).join('')
         : '<p class="small muted" style="margin:0">No active rides. Publish one on the left.</p>';
 
-      const openRequests = requests.bookings.filter(
-        (booking) => !['cancelled', 'rejected', 'closed'].includes(booking.status)
-      );
+      const openRequests = requests.bookings.filter((booking) => {
+        if (['cancelled', 'rejected', 'closed'].includes(booking.status)) return false;
+        if (booking.status === 'pending' && ['completed', 'cancelled'].includes(booking.ride_status)) return false;
+        return true;
+      });
       requestsNode.innerHTML = openRequests.length
         ? `<div class="trip-card-list">${openRequests.map(requestCard).join('')}</div>`
         : '<p class="small muted" style="margin:0">No seat requests yet.</p>';
@@ -550,9 +570,48 @@ export default function riderView(container) {
       });
     });
 
+    container.querySelectorAll('[data-complete-booking]').forEach((button) => {
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        const id = Number(button.dataset.completeBooking);
+        setBusy(button, true, 'Confirming…');
+        try {
+          await api.completeBooking(id);
+          toast('Passenger marked Dropped Off! Waiting for payment.', 'success');
+          refresh();
+        } catch (error) {
+          toast(error.message || 'Could not confirm drop-off', 'error');
+          setBusy(button, false);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-cash-pay-booking]').forEach((button) => {
+      button.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        const id = Number(button.dataset.cashPayBooking);
+        setBusy(button, true, 'Confirming…');
+        try {
+          await api.payBooking(id, 'cash');
+          toast('Payment confirmed — trip marked Paid!', 'success');
+          refresh();
+        } catch (error) {
+          toast(error.message || 'Could not confirm payment', 'error');
+          setBusy(button, false);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-open-trip]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        navigate(`/trip?id=${button.dataset.openTrip}`);
+      });
+    });
+
     container.querySelectorAll('[data-trip]').forEach((card) => {
       card.addEventListener('click', (event) => {
-        if (event.target.closest('[data-accept-booking]') || event.target.closest('[data-reject-booking]')) return;
+        if (event.target.closest('button')) return;
         navigate(`/trip?id=${card.dataset.trip}`);
       });
     });

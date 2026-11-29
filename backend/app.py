@@ -1177,8 +1177,15 @@ def finish_booking(booking_id: int):
 
 
 @app.post("/bookings/{booking_id}/pay")
-def settle_booking(booking_id: int):
-    booking, error = pay_booking(booking_id)
+async def settle_booking(booking_id: int, request: Request):
+    payment_method = "wallet"
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and body.get("payment_method"):
+            payment_method = str(body["payment_method"]).lower()
+    except Exception:
+        pass
+    booking, error = pay_booking(booking_id, payment_method=payment_method)
     if error:
         raise HTTPException(status_code=400, detail=error)
     return booking

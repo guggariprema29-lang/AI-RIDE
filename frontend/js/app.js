@@ -4,15 +4,15 @@ import { icon } from './icons.js';
 import { escapeHtml, initials, showNotificationDrawer, toast } from './ui.js';
 import { api, connectNotificationWS } from './api.js';
 
-import landingView from './views/landing.js?v=20261125b';
-import { loginView, signupView } from './views/auth.js?v=20261125b';
-import homeView from './views/home.js?v=20261125b';
-import riderView from './views/rider.js?v=20261125b';
-import passengerView from './views/passenger.js?v=20261125b';
-import { bookingsView, myTripsView } from './views/trips.js?v=20261125b';
-import tripView from './views/trip.js?v=20261125b';
-import profileView from './views/profile.js?v=20261125b';
-import parcelView from './views/parcel.js?v=20261125b';
+import landingView from './views/landing.js?v=20261129c';
+import { loginView, signupView } from './views/auth.js?v=20261129c';
+import homeView from './views/home.js?v=20261129c';
+import riderView from './views/rider.js?v=20261129c';
+import passengerView from './views/passenger.js?v=20261129c';
+import { bookingsView, myTripsView } from './views/trips.js?v=20261129c';
+import tripView from './views/trip.js?v=20261129c';
+import profileView from './views/profile.js?v=20261129c';
+import parcelView from './views/parcel.js?v=20261129c';
 
 theme.apply();
 

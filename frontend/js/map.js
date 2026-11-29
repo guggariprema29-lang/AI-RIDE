@@ -86,10 +86,12 @@ export class LiveRidesLayer {
     this.onSelect = onSelect;
     this.markers = new Map();
     this.lines = new Map();
+    this.destroyed = false;
     this.group = L.layerGroup().addTo(map);
   }
 
   render(rides, { showRoutes = true } = {}) {
+    if (this.destroyed || !this.map?._mapPane) return;
     const seen = new Set();
 
     rides.forEach((ride) => {
@@ -146,6 +148,7 @@ export class LiveRidesLayer {
   }
 
   highlight(rideId) {
+    if (this.destroyed || !this.map?._mapPane) return;
     const marker = this.markers.get(rideId);
     if (!marker) return;
     this.map.panTo(marker.getLatLng(), { animate: true });
@@ -153,6 +156,7 @@ export class LiveRidesLayer {
   }
 
   fit() {
+    if (this.destroyed || !this.map?._mapPane) return;
     const markers = [...this.markers.values()];
     if (!markers.length) return;
     const bounds = L.latLngBounds(markers.map((marker) => marker.getLatLng()));
@@ -160,8 +164,9 @@ export class LiveRidesLayer {
   }
 
   destroy() {
+    this.destroyed = true;
     this.group.clearLayers();
-    this.map.removeLayer(this.group);
+    try { this.map.removeLayer(this.group); } catch {}
     this.markers.clear();
     this.lines.clear();
   }
@@ -171,10 +176,12 @@ export class LiveRidesLayer {
 export class RoutePreview {
   constructor(map) {
     this.map = map;
+    this.destroyed = false;
     this.group = L.layerGroup().addTo(map);
   }
 
   draw({ from, to, polyline, color = '#2563eb', labels = ['A', 'B'] }) {
+    if (this.destroyed || !this.map?._mapPane) return;
     this.group.clearLayers();
     const points = polyline?.length ? toLatLngs(polyline) : [];
     const line = points.length >= 2 ? points : [from, to].filter(Boolean);
@@ -190,12 +197,14 @@ export class RoutePreview {
   }
 
   clear() {
+    if (this.destroyed) return;
     this.group.clearLayers();
   }
 
   destroy() {
+    this.destroyed = true;
     this.group.clearLayers();
-    this.map.removeLayer(this.group);
+    try { this.map.removeLayer(this.group); } catch {}
   }
 }
 
@@ -206,11 +215,13 @@ export class RoutePreview {
 export class TripMap {
   constructor(map) {
     this.map = map;
+    this.destroyed = false;
     this.group = L.layerGroup().addTo(map);
     this.vehicle = null;
   }
 
   draw(booking) {
+    if (this.destroyed || !this.map?._mapPane) return;
     this.group.clearLayers();
     this.vehicle = null;
 
@@ -259,6 +270,7 @@ export class TripMap {
   }
 
   moveVehicle(lat, lng, booking = null) {
+    if (this.destroyed || !this.map?._mapPane) return;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     if (this.vehicle) {
       this.vehicle.setLatLng([lat, lng]);
@@ -272,8 +284,9 @@ export class TripMap {
   }
 
   destroy() {
+    this.destroyed = true;
     this.group.clearLayers();
-    this.map.removeLayer(this.group);
+    try { this.map.removeLayer(this.group); } catch {}
   }
 }
 

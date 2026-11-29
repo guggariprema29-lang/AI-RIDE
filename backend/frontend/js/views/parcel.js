@@ -365,20 +365,42 @@ async function renderDeliverParcels(parent) {
     }
 
     const activeRide = rides[0];
-    const nearbyRes = await api.nearbyParcels(activeRide.id);
-    const jobs = nearbyRes?.parcels || [];
+    const nearbyResults = await Promise.all(
+      rides.map(async (r) => {
+        try {
+          const nr = await api.nearbyParcels(r.id);
+          return (nr?.parcels || []).map((p) => ({ ...p, _matched_ride_id: r.id }));
+        } catch {
+          return [];
+        }
+      })
+    );
+    const seenParcelIds = new Set();
+    const jobs = [];
+    for (const list of nearbyResults) {
+      for (const p of list) {
+        if (!seenParcelIds.has(p.id)) {
+          seenParcelIds.add(p.id);
+          jobs.push(p);
+        }
+      }
+    }
 
     const myJobsRes = await api.riderParcels(store.user.id);
     const myActiveJobs = (myJobsRes?.parcels || []).filter((p) => p.status === 'accepted' || p.status === 'picked_up');
 
     parent.innerHTML = `
       <div class="stack" style="gap:var(--space-5)">
-        <div class="card row-tight" style="justify-content:space-between;background:var(--color-surface-dim)">
-          <div>
-            <strong>Active Published Ride #${activeRide.id}</strong>
-            <div class="xsmall muted">${escapeHtml(activeRide.origin)} ➔ ${escapeHtml(activeRide.destination)}</div>
-          </div>
-          <span class="badge badge-success">${activeRide.status.toUpperCase()}</span>
+        <div class="stack" style="gap:var(--space-2)">
+          ${rides.map((r) => `
+            <div class="card row-tight" style="justify-content:space-between;background:var(--color-surface-dim)">
+              <div>
+                <strong>Active Published Ride #${r.id}</strong>
+                <div class="xsmall muted">${escapeHtml(r.origin)} ➔ ${escapeHtml(r.destination)}</div>
+              </div>
+              <span class="badge badge-success">${r.status.toUpperCase()}</span>
+            </div>
+          `).join('')}
         </div>
 
         ${myActiveJobs.length ? `
@@ -446,7 +468,7 @@ async function renderDeliverParcels(parent) {
                     <button class="btn btn-xs btn-ghost" data-view-parcel-receipt="${p.id}" style="color:var(--color-accent)">
                       ${icon('file-text', 12)} 📊 View Fuel & Cost Receipt
                     </button>
-                    <button class="btn btn-primary btn-sm" data-accept-parcel="${p.id}">
+                    <button class="btn btn-primary btn-sm" data-accept-parcel="${p.id}" data-ride-id="${p._matched_ride_id || activeRide.id}">
                       ${icon('check', 14)} Accept Delivery Job (Earn ₹${p.fare})
                     </button>
                   </div>
@@ -475,8 +497,9 @@ async function renderDeliverParcels(parent) {
     parent.querySelectorAll('[data-accept-parcel]').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const id = Number(e.currentTarget.dataset.acceptParcel);
+        const rideId = Number(e.currentTarget.dataset.rideId || activeRide.id);
         try {
-          await api.acceptParcel(id, store.user.id, activeRide.id);
+          await api.acceptParcel(id, store.user.id, rideId);
           toast('Parcel delivery job accepted!', 'success');
           renderDeliverParcels(parent);
         } catch (err) {

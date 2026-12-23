@@ -615,7 +615,10 @@ def publish_rider_availability(req: RidePublishRequest):
     """A traveller announces the journey they are already making."""
     rider = get_user(req.rider_id)
     if not rider:
-        raise HTTPException(status_code=404, detail="Rider not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Rider not found. Your session may be expired after a database reset — please sign out and register/sign in again."
+        )
 
     polyline = [p.dict() for p in req.polyline]
     if len(polyline) < 2:

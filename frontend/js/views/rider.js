@@ -263,7 +263,15 @@ export default function riderView(container) {
       .then((res) => {
         updateAvailabilityUI(Boolean(res.is_available));
       })
-      .catch(() => updateAvailabilityUI(true));
+      .catch((err) => {
+        if (err?.status === 404) {
+          store.logout();
+          toast('Your session expired (account not found in database). Please sign in or create an account.', 'error', 7000);
+          navigate('/login', { replace: true });
+          return;
+        }
+        updateAvailabilityUI(true);
+      });
 
     toggleBtn?.addEventListener('click', async () => {
       const targetState = !isDriverOnline;
@@ -332,8 +340,15 @@ export default function riderView(container) {
         toast('Road routing unavailable — using a direct line', 'info');
       }
 
+      const currentUser = store.user;
+      if (!currentUser?.id) {
+        toast('Please sign in again to publish a ride.', 'error');
+        navigate('/login', { replace: true });
+        return;
+      }
+
       await api.publishRide({
-        rider_id: user.id,
+        rider_id: Number(currentUser.id),
         origin: from.short || from.label,
         destination: to.short || to.label,
         origin_lat: from.lat,
@@ -360,6 +375,12 @@ export default function riderView(container) {
       container.querySelector('#departure').value = localDateTimeValue();
       refresh();
     } catch (error) {
+      if (error?.status === 404 && /rider not found/i.test(error?.message || '')) {
+        store.logout();
+        toast('Your old account session is no longer in the database. Please create an account or sign in again.', 'error', 7000);
+        navigate('/signup', { replace: true });
+        return;
+      }
       toast(error.message, 'error');
     } finally {
       setBusy(button, false);

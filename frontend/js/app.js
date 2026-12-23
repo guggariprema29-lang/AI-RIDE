@@ -4,15 +4,15 @@ import { icon } from './icons.js';
 import { escapeHtml, initials, showNotificationDrawer, toast } from './ui.js';
 import { api, connectNotificationWS } from './api.js';
 
-import landingView from './views/landing.js?v=20261129c';
-import { loginView, signupView } from './views/auth.js?v=20261129c';
-import homeView from './views/home.js?v=20261129c';
-import riderView from './views/rider.js?v=20261129c';
-import passengerView from './views/passenger.js?v=20261129c';
-import { bookingsView, myTripsView } from './views/trips.js?v=20261129c';
-import tripView from './views/trip.js?v=20261129c';
-import profileView from './views/profile.js?v=20261129c';
-import parcelView from './views/parcel.js?v=20261129c';
+import landingView from './views/landing.js?v=20261223d';
+import { loginView, signupView } from './views/auth.js?v=20261223d';
+import homeView from './views/home.js?v=20261223d';
+import riderView from './views/rider.js?v=20261223d';
+import passengerView from './views/passenger.js?v=20261223d';
+import { bookingsView, myTripsView } from './views/trips.js?v=20261223d';
+import tripView from './views/trip.js?v=20261223d';
+import profileView from './views/profile.js?v=20261223d';
+import parcelView from './views/parcel.js?v=20261223d';
 
 theme.apply();
 
@@ -160,7 +160,41 @@ function renderNav() {
   }
 }
 
+async function validateStoredSession() {
+  const saved = store.user;
+  if (!saved?.id) return;
+  try {
+    const fresh = await api.user(saved.id);
+    const savedEmail = (saved.email || '').trim().toLowerCase();
+    const freshEmail = (fresh?.email || '').trim().toLowerCase();
+    if (savedEmail && freshEmail && savedEmail !== freshEmail) {
+      store.logout();
+      toast('Your previous session expired after a database reset. Please sign in or create an account.', 'error', 7000);
+      navigate('/login', { replace: true });
+      return;
+    }
+    store.patchUser({
+      name: fresh.name,
+      email: fresh.email,
+      phone: fresh.phone,
+      public_id: fresh.public_id,
+      gender: fresh.gender,
+      trust_score: fresh.trust_score,
+      face_verified: fresh.face_verified,
+      wallet_balance: fresh.wallet_balance,
+      escrow_balance: fresh.escrow_balance,
+    });
+  } catch (err) {
+    if (err?.status === 404 || err?.status === 401) {
+      store.logout();
+      toast('Your account was not found in the current database. Please sign in or create an account.', 'error', 7000);
+      navigate('/login', { replace: true });
+    }
+  }
+}
+
 initNotifications();
+validateStoredSession();
 
 const header = app.querySelector('.site-header');
 
